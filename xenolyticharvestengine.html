@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>METABOLIC SIMULATOR // INDUSTRIAL SCALE BIOREACTOR ENGINE</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Public+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-base: #03060d;
+            --bg-surface: #090e1a;
+            --bg-inset: #040712;
+            --border-primary: rgba(255, 255, 255, 0.06);
+            --border-glow: rgba(0, 229, 255, 0.3);
+            
+            --cyan: #00E5FF;
+            --green: #10B981;
+            --amber: #F59E0B;
+            --magenta: #EC4899;
+            --red: #EF4444;
+            
+            --text-main: #F1F5F9;
+            --text-sub: #94A3B8;
+            --text-dark: #334155;
+            
+            --font-ui: 'Public Sans', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-base);
+            font-family: var(--font-ui);
+            color: var(--text-main);
+        }
+
+        .master-grid-layout {
+            display: grid;
+            grid-template-columns: 540px 1fr;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Engineering Control Panel */
+        .sidebar-panel {
+            background: var(--bg-surface);
+            border-right: 1px solid var(--border-primary);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            z-index: 10;
+            box-shadow: 15px 0 40px rgba(0,0,0,0.6);
+        }
+
+        .scrollable-content {
+            padding: 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .system-branding {
+            border-bottom: 1px solid var(--border-primary);
+            padding-bottom: 1rem;
+        }
+
+        .system-branding h1 {
+            font-family: var(--font-mono);
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--cyan);
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .system-branding p {
+            font-size: 0.65rem;
+            color: var(--text-sub);
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            margin-top: 0.25rem;
+        }
+
+        .module-header {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-sub);
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* 1. Genetic Circuit Architecture Layout */
+        .circuit-matrix {
+            background: var(--bg-inset);
+            border: 1px solid var(--border-primary);
+            border-radius: 6px;
+            padding: 1rem;
+        }
+
+        .circuit-rail {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.4);
+            border: 1px dashed rgba(255,255,255,0.08);
+            border-radius: 6px;
+            padding: 0.75rem 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .node-receptor {
+            width: 110px;
+            height: 55px;
+            border-radius: 4px;
+            border: 1px dashed var(--text-dark);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-mono);
+            font-size: 0.6rem;
+            color: var(--text-dark);
+            background: rgba(0,0,0,0.2);
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .node-receptor:hover {
+            border-color: var(--cyan);
+            color: var(--text-sub);
+        }
+
+        .node-receptor.filled {
+            border-style: solid;
+            color: #ffffff;
+        }
+        .node-receptor.filled[data-block="promoter"] { border-color: var(--magenta); background: rgba(236, 72, 153, 0.15); }
+        .node-receptor.filled[data-block="cds"] { border-color: var(--cyan); background: rgba(0, 229, 255, 0.15); }
+        .node-receptor.filled[data-block="terminator"] { border-color: var(--amber); background: rgba(245, 158, 11, 0.15); }
+
+        /* 2. Process Control Interface Sliders */
+        .vessel-control-array {
+            background: var(--bg-inset);
+            border: 1px solid var(--border-primary);
+            border-radius: 6px;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        .param-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .param-label-row {
+            display: flex;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            color: var(--text-sub);
+        }
+
+        .param-label-row .live-value {
+            color: var(--cyan);
+            font-weight: 700;
+        }
+
+        .slider-input {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #0d1322;
+            border-radius: 2px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .slider-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--cyan);
+            box-shadow: 0 0 10px var(--cyan);
+            transition: transform 0.1s ease;
+        }
+
+        .slider-input::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        /* 3. Real-Time Analytics Transcript Logs */
+        .diagnostics-terminal {
+            background: #020408;
+            border: 1px solid var(--border-primary);
+            border-radius: 4px;
+            padding: 0.85rem;
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: #a7f3d0;
+            min-height: 75px;
+            max-height: 120px;
+            overflow-y: auto;
+            line-height: 1.4;
+        }
+
+        /* Laboratory Telemetry Interface Matrix */
+        .telemetry-dashboard {
+            border-top: 1px solid var(--border-primary);
+            padding-top: 1.25rem;
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .telemetry-metric-tile {
+            background: rgba(2, 4, 8, 0.5);
+            border: 1px solid rgba(255,255,255,0.02);
+            padding: 0.65rem 0.85rem;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+        }
+
+        .telemetry-metric-tile span:first-child { color: var(--text-sub); }
+        .tile-value { color: var(--cyan); font-weight: 700; }
+        .tile-value.green { color: var(--green); }
+        .tile-value.amber { color: var(--amber); }
+        .tile-value.red { color: var(--red); }
+
+        /* Graphics Window Viewport Corridor */
+        .graphics-viewport-window {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #020306;
+        }
+
+        #webgl-canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Main HUD Alert Banner overlay */
+        .hud-status-strip {
+            position: absolute;
+            top: 1.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(9, 14, 26, 0.95);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-primary);
+            border-radius: 4px;
+            padding: 0.65rem 1.75rem;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            z-index: 100;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        .hud-pulsar {
+            width: 7px;
+            height: 7px;
+            background: var(--green);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--green);
+            animation: pulseFidelity 2s infinite ease-in-out;
+        }
+        .hud-pulsar.error { background: var(--red) !important; box-shadow: 0 0 10px var(--red) !important; }
+        .hud-pulsar.warn { background: var(--amber) !important; box-shadow: 0 0 10px var(--amber) !important; }
+
+        /* High-Precision Spatial Callout Overlay Engines */
+        #spatial-tags-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .spatial-tag-pointer {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            transform: translate(-50%, -50%);
+            transition: opacity 0.3s ease;
+            opacity: 0;
+        }
+        .spatial-tag-pointer.active { opacity: 1; }
+
+        .tag-leader-line {
+            width: 1px;
+            height: 110px;
+            background: linear-gradient(180deg, var(--cyan), rgba(0, 229, 255, 0));
+            position: relative;
+            margin-left: 15px;
+        }
+        .tag-leader-line::before {
+            content: ''; position: absolute; top: 0; left: -2px;
+            width: 5px; height: 5px; background: var(--cyan); border-radius: 50%;
+            box-shadow: 0 0 8px var(--cyan);
+        }
+
+        .tag-info-capsule {
+            background: rgba(9, 14, 26, 0.96);
+            border: 1px solid rgba(0, 229, 255, 0.25);
+            padding: 0.6rem 0.85rem;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 0.65rem;
+            color: var(--cyan);
+            font-weight: 700;
+            text-transform: uppercase;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.8);
+            width: 260px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .tag-info-capsule span {
+            font-family: var(--font-ui); font-size: 0.58rem;
+            color: var(--text-sub); font-weight: 400; text-transform: none;
+            line-height: 1.3;
+        }
+
+        @keyframes pulseFidelity {
+            0%, 100% { transform: scale(1); opacity: 0.5; }
+            50% { transform: scale(1.25); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="master-grid-layout">
+        
+        <div class="sidebar-panel">
+            <div class="scrollable-content">
+                
+                <div class="system-branding">
+                    <h1><i class="fa-solid fa-gauge-high"></i> XENOLYTIC // HARVEST ENGINE</h1>
+                    <p>Sub-Cellular Expression & Bioreactor Controls</p>
+                </div>
+
+                <div>
+                    <div class="module-header"><i class="fa-solid fa-dna"></i> 1. Upstream Synthetic Circuit Assembly</div>
+                    <div class="circuit-matrix">
+                        <select class="slider-input" id="target-biomolecule" style="background:#020408; padding:0.5rem; font-family:var(--font-mono); font-size:0.75rem; color:#fff; border:1px solid var(--border-primary); margin-bottom:0.75rem;" onchange="flushCircuitTracks()">
+                            <option value="insulin">Human Insulin Expression Loop (E. coli Expression)</option>
+                            <option value="artemisinin">Artemisinic Acid Biosynthetic Pathway (S. cerevisiae)</option>
+                        </select>
+                        
+                        <div class="circuit-rail">
+                            <div class="node-receptor" id="node-promoter" data-block="promoter" onclick="engageCircuitNode('promoter')">
+                                <i class="fa-solid fa-plus" style="font-size:0.5rem; margin-bottom:2px;"></i>
+                                <span>PROMOTER</span>
+                            </div>
+                            <div style="color:var(--text-dark); font-size:0.6rem;"><i class="fa-solid fa-chevron-right"></i></div>
+                            <div class="node-receptor" id="node-cds" data-block="cds" onclick="engageCircuitNode('cds')">
+                                <i class="fa-solid fa-plus" style="font-size:0.5rem; margin-bottom:2px;"></i>
+                                <span>CDS (GENE)</span>
+                            </div>
+                            <div style="color:var(--text-dark); font-size:0.6rem;"><i class="fa-solid fa-chevron-right"></i></div>
+                            <div class="node-receptor" id="node-terminator" data-block="terminator" onclick="engageCircuitNode('terminator')">
+                                <i class="fa-solid fa-plus" style="font-size:0.5rem; margin-bottom:2px;"></i>
+                                <span>TERMINATOR</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="module-header"><i class="fa-solid fa-gears"></i> 2. Midstream Environmental Control Loop</div>
+                    <div class="vessel-control-array">
+                        
+                        <div class="param-group">
+                            <div class="param-label-row">
+                                <span>Glucose Substrate Feed Rate</span>
+                                <span class="live-value" id="val-glucose">0.40 mol/L/h</span>
+                            </div>
+                            <input type="range" class="slider-input" id="control-glucose" min="0.05" max="1.50" step="0.01" value="0.40" oninput="executeSimulationCalculations()">
+                        </div>
+
+                        <div class="param-group">
+                            <div class="param-label-row">
+                                <span>Dissolved Oxygen Tension (pO₂)</span>
+                                <span class="live-value" id="val-oxygen">35.0%</span>
+                            </div>
+                            <input type="range" class="slider-input" id="control-oxygen" min="0" max="100" step="1" value="35" oninput="executeSimulationCalculations()">
+                        </div>
+
+                        <div class="param-group">
+                            <div class="param-label-row">
+                                <span>Core Vessel Temperature</span>
+                                <span class="live-value" id="val-temp">30.0°C</span>
+                            </div>
+                            <input type="range" class="slider-input" id="control-temp" min="20.0" max="45.0" step="0.1" value="30.0" oninput="executeSimulationCalculations()">
+                        </div>
+
+                    </div>
+                </div>
+
+                <div>
+                    <div class="module-header"><i class="fa-solid fa-terminal"></i> 3. Analytics Transcript Log</div>
+                    <div class="diagnostics-terminal" id="log-terminal">System online. Awaiting upstream transcription circuit assembly sequence...</div>
+                </div>
+
+                <div class="telemetry-dashboard">
+                    <div class="telemetry-metric-tile">
+                        <span>Recombinant Gene Expression</span>
+                        <span class="tile-value red" id="tel-expression">OFFLINE</span>
+                    </div>
+                    <div class="telemetry-metric-tile">
+                        <span>Inhibitory Accumulation (Acetate/Ethanol)</span>
+                        <span class="tile-value" id="tel-byproduct">0.00 mmol/L</span>
+                    </div>
+                    <div class="telemetry-metric-tile">
+                        <span>Target Yield Flux Velocity</span>
+                        <span class="tile-value green" id="tel-harvest">0.00 mg/L/h</span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="graphics-viewport-window">
+            <div class="hud-status-strip">
+                <div class="hud-pulsar" id="hud-pulse-node"></div>
+                <span id="hud-status-msg">VESSEL OFFLINE // STRUCTURAL CIRCUIT STAGE INCOMPLETE</span>
+            </div>
+
+            <div id="webgl-canvas-container"></div>
+
+            <div id="spatial-tags-overlay">
+                
+                <div class="spatial-tag-pointer" id="tag-sparger">
+                    <div class="tag-info-capsule">
+                        Gas Sparging Distribution Ring
+                        <span>Pneumatic micro-perforated ring injecting O₂ gas matrices straight into solution fluid core</span>
+                    </div>
+                    <div class="tag-leader-line"></div>
+                </div>
+
+                <div class="spatial-tag-pointer" id="tag-impeller">
+                    <div class="tag-info-capsule">
+                        Rushton Agitation Turbine Blades
+                        <span>Imparts radial hydro-shear stress vectors to break up gas bubbles and homogenize substrate maps</span>
+                    </div>
+                    <div class="tag-leader-line"></div>
+                </div>
+
+                <div class="spatial-tag-pointer" id="tag-biomass">
+                    <div class="tag-info-capsule">
+                        Host Organism Biomass (Suspension)
+                        <span>Live cellular matrices transcribing modified DNA profiles to harvest proteins</span>
+                    </div>
+                    <div class="tag-leader-line"></div>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * 1. Clinical-Grade WebGL Viewport Engineering Setup
+         */
+        const graphicsContainer = document.getElementById('webgl-canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020407);
+        scene.fog = new THREE.FogExp2(0x020407, 0.09);
+
+        let windowW = graphicsContainer.clientWidth;
+        let windowH = graphicsContainer.clientHeight;
+
+        const camera = new THREE.PerspectiveCamera(35, windowW / windowH, 0.1, 1000);
+        camera.position.set(0, 0, 6.8); 
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(windowW, windowH);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        graphicsContainer.appendChild(renderer.domElement);
+
+        const globalRigGroup = new THREE.Group();
+        scene.add(globalRigGroup);
+
+        // Photometric Illumination Setup
+        scene.add(new THREE.AmbientLight(0x0a1124, 4.0));
+        
+        const coreLaserCyan = new THREE.PointLight(0x00E5FF, 5, 12);
+        coreLaserCyan.position.set(-4, 3, 2);
+        scene.add(coreLaserCyan);
+
+        const coreLaserMagenta = new THREE.PointLight(0xEC4899, 4, 12);
+        coreLaserMagenta.position.set(4, -3, 2);
+        scene.add(coreLaserMagenta);
+
+        /**
+         * 2. Advanced High-Fidelity Mechanical Modeling
+         */
+        const bioreactorRigGroup = new THREE.Group();
+        globalRigGroup.add(bioreactorRigGroup);
+
+        // Vessel Outer Structural Wall
+        const jacketWallGeo = new THREE.CylinderGeometry(1.15, 1.15, 3.2, 36, 1, true);
+        const jacketWallMat = new THREE.MeshPhysicalMaterial({
+            color: 0x1e293b, roughness: 0.15, transmission: 0.65, thickness: 0.4, transparent: true, opacity: 0.22, side: THREE.DoubleSide
+        });
+        const jacketWall = new THREE.Mesh(jacketWallGeo, jacketWallMat);
+        bioreactorRigGroup.add(jacketWall);
+
+        // Central Agitation Column Shaft
+        const centerShaftGeo = new THREE.CylinderGeometry(0.035, 0.035, 3.5, 16);
+        const engineMetalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.25, metalness: 0.85 });
+        const centerShaft = new THREE.Mesh(centerShaftGeo, engineMetalMat);
+        bioreactorRigGroup.add(centerShaft);
+
+        // Rushton Agitation Turbine Assembly
+        const turbineRigGroup = new THREE.Group();
+        bioreactorRigGroup.add(turbineRigGroup);
+
+        const turbineHubGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.05, 16);
+        const singleBladeGeo = new THREE.BoxGeometry(0.55, 0.02, 0.14);
+
+        for (let tier = 0; tier < 2; tier++) {
+            const tierElevation = -0.7 + (tier * 1.4);
+            const hubMesh = new THREE.Mesh(turbineHubGeo, engineMetalMat);
+            hubMesh.position.y = tierElevation;
+            turbineRigGroup.add(hubMesh);
+
+            for (let b = 0; b < 4; b++) {
+                const bladeMesh = new THREE.Mesh(singleBladeGeo, engineMetalMat);
+                bladeMesh.position.set(Math.cos((b * Math.PI) / 2) * 0.26, tierElevation, Math.sin((b * Math.PI) / 2) * 0.26);
+                bladeMesh.rotation.y = (b * Math.PI) / 2 + 0.15; // Set hydrodynamic pitch angle
+                turbineRigGroup.add(bladeMesh);
+            }
+        }
+
+        // Basal Micro-Perforated Sparger Ring
+        const spargerRingGeo = new THREE.TorusGeometry(0.45, 0.02, 8, 24);
+        const spargerMesh = new THREE.Mesh(spargerRingGeo, engineMetalMat);
+        spargerMesh.position.y = -1.3;
+        spargerMesh.rotation.x = Math.PI / 2;
+        bioreactorRigGroup.add(spargerMesh);
+
+        // Micro-Bubble Phase Array Simulation
+        const bubbleDensityMax = 140;
+        const bubbleGeo = new THREE.SphereGeometry(0.015, 8, 8);
+        const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.0 });
+        const bubbleActiveArray = [];
+
+        for (let b = 0; b < bubbleDensityMax; b++) {
+            const bubbleMesh = new THREE.Mesh(bubbleGeo, bubbleMat);
+            const rRadius = Math.random() * 0.42;
+            const theta = Math.random() * Math.PI * 2;
+            
+            bubbleMesh.position.set(Math.cos(theta) * rRadius, -1.3 + (Math.random() * 2.8), Math.sin(theta) * rRadius);
+            bioreactorRigGroup.add(bubbleMesh);
+            bubbleActiveArray.push(bubbleMesh);
+        }
+
+        // Live Suspended Cellular Biomass Array
+        const biomassDensityMax = 320;
+        const cellClusterGeo = new THREE.DodecahedronGeometry(0.03, 0);
+        const cellClusterMat = new THREE.MeshStandardMaterial({
+            color: 0x475569, roughness: 0.5, emissive: 0x475569, emissiveIntensity: 0.0
+        });
+        const biomassActiveArray = [];
+
+        for (let c = 0; c < biomassDensityMax; c++) {
+            const cellMesh = new THREE.Mesh(cellClusterGeo, cellClusterMat);
+            const rRadius = Math.random() * 1.05;
+            const theta = Math.random() * Math.PI * 2;
+            const elevationY = (Math.random() - 0.5) * 2.8;
+
+            cellMesh.position.set(Math.cos(theta) * rRadius, elevationY, Math.sin(theta) * rRadius);
+            cellMesh.userData = { 
+                orbitalAngle: theta, 
+                orbitalRadius: rRadius, 
+                buoyancyVectorY: 0.008 + Math.random() * 0.015,
+                frequencySeed: Math.random() * 50
+            };
+            bioreactorRigGroup.add(cellMesh);
+            biomassActiveArray.push(cellMesh);
+        }
+
+        /**
+         * 3. Complex Biological State Control Engines
+         */
+        const integratedCircuitMap = { promoter: false, cds: false, terminator: false };
+
+        function flushCircuitTracks() {
+            integratedCircuitMap.promoter = false;
+            integratedCircuitMap.cds = false;
+            integratedCircuitMap.terminator = false;
+
+            const targets = ['promoter', 'cds', 'terminator'];
+            targets.forEach(t => {
+                const targetNode = document.getElementById(`node-${t}`);
+                targetNode.className = "node-receptor";
+                targetNode.innerHTML = `<i class="fa-solid fa-plus" style="font-size:0.5rem; margin-bottom:2px;"></i><span>${t.toUpperCase()}</span>`;
+            });
+            executeSimulationCalculations();
+        }
+
+        function engageCircuitNode(nodeType) {
+            integratedCircuitMap[nodeType] = true;
+            const targetNode = document.getElementById(`node-${nodeType}`);
+            targetNode.classList.add('filled');
+
+            const specificRoute = document.getElementById('target-biomolecule').value;
+            let descriptiveLabel = "";
+
+            if (nodeType === 'promoter') descriptiveLabel = specificRoute === 'insulin' ? "pTac (IPTG Inducible)" : "pGAL1 (Galactose Gated)";
+            if (nodeType === 'cds') descriptiveLabel = specificRoute === 'insulin' ? "Human Proinsulin CDS" : "ADS Synthase Variant 4";
+            if (nodeType === 'terminator') descriptiveLabel = specificRoute === 'insulin' ? "T7 High-Efficiency" : "CYC1 Eukaryotic Term";
+
+            targetNode.innerHTML = `<i class="fa-solid fa-square-check" style="font-size:0.65rem; margin-bottom:3px;"></i><span style="font-weight:700;">${descriptiveLabel}</span>`;
+            executeSimulationCalculations();
+        }
+
+        function writeTerminalTranscript(message) {
+            const component = document.getElementById('log-terminal');
+            component.innerHTML = `[RAW DATA RUNTIME LOG] ${message}`;
+        }
+
+        function executeSimulationCalculations() {
+            const validationCheck = integratedCircuitMap.promoter && integratedCircuitMap.cds && integratedCircuitMap.terminator;
+            
+            const rawG = parseFloat(document.getElementById('control-glucose').value);
+            const rawO = parseFloat(document.getElementById('control-oxygen').value);
+            const rawT = parseFloat(document.getElementById('control-temp').value);
+
+            // Synchronize Parameter Data Readouts
+            document.getElementById('val-glucose').innerText = `${rawG.toFixed(2)} mol/L/h`;
+            document.getElementById('val-oxygen').innerText = `${rawO.toFixed(1)}%`;
+            document.getElementById('val-temp').innerText = `${rawT.toFixed(1)}°C`;
+
+            const activeExpressionHUD = document.getElementById('tel-expression');
+            if (!validationCheck) {
+                activeExpressionHUD.innerText = "OFFLINE (PATH INCOMPLETE)";
+                activeExpressionHUD.className = "tile-value red";
+                document.getElementById('tel-byproduct').innerText = "0.00 mmol/L";
+                document.getElementById('tel-harvest').innerText = "0.00 mg/L/h";
+                
+                document.getElementById('hud-status-msg').innerText = "VESSEL OFFLINE // STRUCTURAL CIRCUIT STAGE INCOMPLETE";
+                document.getElementById('hud-pulse-node').className = "hud-pulsar error";
+                
+                // Dim microscale visual assets
+                gsap.to(cellClusterMat, { color: new THREE.Color(0x475569) });
+                bubbleMat.opacity = 0.0;
+                return;
+            }
+
+            // Upstream Validation Passed -> Execute True Metabolic Models
+            activeExpressionHUD.innerText = "ACTIVE TRANSCRIPTION RUNNING";
+            activeExpressionHUD.className = "tile-value green";
+
+            const drugCompoundSelection = document.getElementById('target-biomolecule').value;
+            const targetHeatEquilibrium = drugCompoundSelection === 'insulin' ? 37.0 : 30.0;
+
+            // Thermodynamic calculation curves
+            const deltaThermalStress = Math.abs(rawT - targetHeatEquilibrium);
+            const thermalEfficiencyCurve = Math.max(0, 1 - (deltaThermalStress / 7.5));
+
+            // Overflow metabolism mapping equations (The Crabtree effect mimicking toxicity)
+            const structuralToxicityThreshold = drugCompoundSelection === 'insulin' ? 0.65 : 0.80; 
+            let criticalByproductAccumulation = 0.00;
+            if (rawG > structuralToxicityThreshold) {
+                criticalByproductAccumulation = (rawG - structuralToxicityThreshold) * 38.0 * (1 - (rawO / 120));
+            }
+
+            // Downstream Flux Yield Scaling System
+            let activeYieldCalculationVelocity = rawG * 55.0 * (rawO / 100) * thermalEfficiencyCurve;
+            
+            // Apply attenuation functions if environmental toxicity thresholds break limits
+            if (criticalByproductAccumulation > 5.0) {
+                const performanceInhibitionDropFactor = Math.max(0.05, 1 - ((criticalByproductAccumulation - 5.0) / 18.0));
+                activeYieldCalculationVelocity *= performanceInhibitionDropFactor;
+            }
+
+            // Flush Calculated Multi-Phase Telemetry Elements back to DOM Panel
+            document.getElementById('tel-byproduct').innerText = `${criticalByproductAccumulation.toFixed(2)} mmol/L`;
+            document.getElementById('tel-harvest').innerText = `${activeYieldCalculationVelocity.toFixed(2)} mg/L/h`;
+
+            // Adjust Telemetry Color Matrices dynamically matching current boundaries
+            const analyticalByproductValueNode = document.getElementById('tel-byproduct');
+            if (criticalByproductAccumulation > 12.0) { analyticalByproductValueNode.className = "tile-value red"; }
+            else if (criticalByproductAccumulation > 3.0) { analyticalByproductValueNode.className = "tile-value amber"; }
+            else { analyticalByproductValueNode.className = "tile-value green"; }
+
+            // Handle HUD Alerts and Visual Feedback Profiles
+            const alertHUDDot = document.getElementById('hud-pulse-node');
+            const alertHUDText = document.getElementById('hud-status-msg');
+
+            if (criticalByproductAccumulation > 14.0) {
+                alertHUDText.innerText = drugCompoundSelection === 'insulin' ? "METABOLIC OVERFLOW CRASH // ACETATE ACCUMULATION CRITICAL" : "METABOLIC OVERFLOW CRASH // ETHANOL CELLULAR BALANCES TRIPPED";
+                alertHUDDot.className = "hud-pulsar error";
+                writeTerminalTranscript(`CRITICAL OVERFLOW EXCEEDED: High substrate input rate triggered overflow pathway fermentation loops, yielding toxification levels of ${criticalByproductAccumulation.toFixed(2)} mmol/L. Enzyme translation stalled.`);
+                gsap.to(cellClusterMat, { color: new THREE.Color(0xef4444) });
+                bubbleMat.opacity = 0.25;
+            } else if (activeYieldCalculationVelocity > 22.0) {
+                alertHUDText.innerText = "STEADY STATE METABOLIC EXPRESSION // OPTIMIZED RUN ACTIVE";
+                alertHUDDot.className = "hud-pulsar green";
+                writeTerminalTranscript(`PROCESS BALANCE SECURED: Carbon routing flows optimized cleanly. Recombinant synthesis flux reading steady at ${activeYieldCalculationVelocity.toFixed(2)} mg/L/h. Misfolding variables remain low.`);
+                gsap.to(cellClusterMat, { color: new THREE.Color(0x10b981) });
+                bubbleMat.opacity = 0.65;
+            } else {
+                alertHUDText.innerText = "VARYING PROCESS PERFORMANCE DETECTED // FLUX UNBALANCED";
+                alertHUDDot.className = "hud-pulsar warn";
+                writeTerminalTranscript(`SUB-OPTIMAL RECOMBINANT RUN: Kinetic variance identified. Current heat delta (${deltaThermalStress.toFixed(1)}°C) or low pO₂ limits metabolic speed. Adjust process controls.`);
+                gsap.to(cellClusterMat, { color: new THREE.Color(0xf59e0b) });
+                bubbleMat.opacity = 0.45;
+            }
+        }
+
+        /**
+         * 4. Symmetrical Projection Tracking Layer Engine
+         */
+        const computationalProjectionVector = new THREE.Vector3();
+
+        function syncSpatialHUDCoordinates() {
+            // A. Gas Sparger Tracking Interface Calibration placement
+            computationalProjectionVector.set(0, -1.3, 0);
+            computationalProjectionVector.project(camera);
+            let screenX = (computationalProjectionVector.x * 0.5 + 0.5) * windowW;
+            let screenY = (computationalProjectionVector.y * -0.5 + 0.5) * windowH;
+
+            const DOMNodeSparger = document.getElementById('tag-sparger');
+            DOMNodeSparger.style.left = `${screenX - 180}px`;
+            DOMNodeSparger.style.top = `${screenY - 140}px`;
+            DOMNodeSparger.classList.add('active');
+
+            // B. Turbine Mechanical Impeller Calibration alignment
+            computationalProjectionVector.set(0, 0.7, 0);
+            computationalProjectionVector.project(camera);
+            screenX = (computationalProjectionVector.x * 0.5 + 0.5) * windowW;
+            screenY = (computationalProjectionVector.y * -0.5 + 0.5) * windowH;
+
+            const DOMNodeImpeller = document.getElementById('tag-impeller');
+            DOMNodeImpeller.style.left = `${screenX - 180}px`;
+            DOMNodeImpeller.style.top = `${screenY - 140}px`;
+            DOMNodeImpeller.classList.add('active');
+
+            // C. Cellular Suspension Coordinate mapping tracker
+            computationalProjectionVector.set(0.65, -0.4, 0);
+            computationalProjectionVector.project(camera);
+            screenX = (computationalProjectionVector.x * 0.5 + 0.5) * windowW;
+            screenY = (computationalProjectionVector.y * -0.5 + 0.5) * windowH;
+
+            const DOMNodeBiomass = document.getElementById('tag-biomass');
+            DOMNodeBiomass.style.left = `${screenX + 170}px`;
+            DOMNodeBiomass.style.top = `${screenY + 120}px`;
+            DOMNodeBiomass.classList.add('active');
+        }
+
+        /**
+         * 5. High-Frequency Realtime Animation Execution Ticker Loop
+         */
+        const synchronizationClock = new THREE.Clock();
+
+        function executeProductionGraphicsLoop() {
+            requestAnimationFrame(executeProductionGraphicsLoop);
+            const absoluteRunningTimeDelta = synchronizationClock.getElapsedTime();
+
+            const validationCheck = integratedCircuitMap.promoter && integratedCircuitMap.cds && integratedCircuitMap.terminator;
+            const currentOxygenTelemetryVal = parseFloat(document.getElementById('control-oxygen').value);
+            
+            // Relate physical turbine mechanical spin kinetics directly to processing parameters
+            const dynamicSpinVelocity = validationCheck ? (currentOxygenTelemetryVal / 100) * 5.5 : 0.4;
+            turbineRigGroup.rotation.y += 0.008 * dynamicSpinVelocity;
+
+            // Fluid micro-bubbles hydrodynamic kinetics animation paths
+            bubbleActiveArray.forEach((bMesh, arrayIndex) => {
+                if (!validationCheck) {
+                    bMesh.position.y = -10; // Evacuate from vision bounds if down
+                    return;
+                }
+                
+                // Drive bubbles upwards based on fluid parameters
+                bMesh.position.y += 0.012 * (currentOxygenTelemetryVal / 35);
+                
+                // Apply a radial vortex spin factor matching impeller speeds
+                const angleLocalOffset = absoluteRunningTimeDelta * 2.0 + arrayIndex;
+                bMesh.position.x += Math.sin(angleLocalOffset) * 0.004 * dynamicSpinVelocity;
+
+                // Recycle bubble arrays back to sparger deployment ring upon surface contact
+                if (bMesh.position.y > 1.55) {
+                    bMesh.position.y = -1.3;
+                    const thetaRandom = Math.random() * Math.PI * 2;
+                    const radiusRandom = Math.random() * 0.45;
+                    bMesh.position.x = Math.cos(thetaRandom) * radiusRandom;
+                    bMesh.position.z = Math.sin(thetaRandom) * radiusRandom;
+                }
+            });
+
+            // Live Cell suspension fluid-dynamic orbits
+            biomassActiveArray.forEach((cMesh) => {
+                cMesh.userData.orbitalAngle += 0.0025 * (dynamicSpinVelocity + 0.5);
+                
+                cMesh.position.x = Math.cos(cMesh.userData.orbitalAngle) * cMesh.userData.orbitalRadius;
+                cMesh.position.z = Math.sin(cMesh.userData.orbitalAngle) * cMesh.userData.orbitalRadius;
+                cMesh.position.y += cMesh.userData.buoyancyVectorY * 0.15;
+
+                if (cMesh.position.y > 1.5) {
+                    cMesh.position.y = -1.5;
+                }
+
+                // Add small thermal motion tremors matching live temperature levels
+                const absoluteThermalSettingValue = parseFloat(document.getElementById('control-temp').value);
+                const spatialAgitationAmplitude = (absoluteThermalSettingValue / 45) * 0.007;
+                cMesh.position.x += Math.sin(absoluteRunningTimeDelta * 6.5 + cMesh.userData.frequencySeed) * spatialAgitationAmplitude;
+                cMesh.position.z += Math.cos(absoluteRunningTimeDelta * 6.5 + cMesh.userData.frequencySeed) * spatialAgitationAmplitude;
+            });
+
+            // Structural slow pan views
+            bioreactorRigGroup.rotation.y = Math.sin(absoluteRunningTimeDelta * 0.04) * 0.15;
+
+            syncSpatialHUDCoordinates();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            windowW = graphicsContainer.clientWidth;
+            windowH = graphicsContainer.clientHeight;
+            camera.aspect = windowW / windowH;
+            camera.updateProjectionMatrix();
+            renderer.setSize(windowW, windowH);
+        });
+
+        executeProductionGraphicsLoop();
+    </script>
+</body>
+</html>
